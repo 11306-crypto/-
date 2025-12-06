@@ -1,0 +1,60 @@
+# Flask 核心
+Flask==2.3.3
+Werkzeug==2.3.7
+Jinja2==3.1.6
+itsdangerous==2.2.0
+click==8.1.7
+
+# Flask 扩展
+Flask-Cors==4.0.0
+Flask-Login==0.6.2
+Flask-WTF==1.2.1
+Flask-SQLAlchemy==3.1.1
+Flask-Migrate==4.0.5
+
+# 数据库
+SQLAlchemy==2.0.44
+pymysql==1.1.0
+greenlet==3.3.0
+cryptography==42.0.5
+
+# 爬虫相关
+html2text==2020.1.16
+beautifulsoup4==4.12.3
+lxml==5.3.0
+requests==2.31.0
+urllib3==2.2.1
+aiofiles==23.2.1
+
+# 任务调度和缓存
+APScheduler==3.10.4
+redis==5.0.1
+
+# Celery 相关
+celery==5.3.0
+kombu==5.6.1
+billiard==4.2.4
+vine==5.1.0
+amqp==5.3.1
+
+# 异步/网络
+aiohttp==3.8.6
+async-timeout==4.0.3
+aiosignal==1.4.0
+yarl==1.22.0
+multidict==6.7.0
+frozenlist==1.8.0
+charset-normalizer==2.1.1
+idna==3.11
+attrs==25.4.0
+
+# 工具类
+python-dateutil==2.9.0.post0
+tzdata==2025.2
+six==1.17.0
+packaging==25.0
+typing-extensions==4.15.0
+MarkupSafe==3.0.3
+blinker==1.9.0
+email-validator==2.2.0
+tldextract==5.1.2

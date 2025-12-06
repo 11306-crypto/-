@@ -1,0 +1,545 @@
+{% extends "layout.html" %}
+
+{% block title %}配置管理 - 爬虫管理系统{% endblock %}
+
+{% block page_title %}配置管理{% endblock %}
+{% block page_subtitle %}创建和管理爬虫配置{% endblock %}
+
+{% block extra_css %}
+<style>
+    .config-card {
+        transition: transform 0.2s;
+        cursor: pointer;
+        height: 100%;
+    }
+    .config-card:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+    }
+    .seed-badge {
+        background-color: #20c997;
+        color: white;
+        margin-right: 5px;
+        margin-bottom: 5px;
+        display: inline-block;
+    }
+    .action-buttons {
+        opacity: 0;
+        transition: opacity 0.3s;
+    }
+    .config-card:hover .action-buttons {
+        opacity: 1;
+    }
+    .config-status-active {
+        border-left: 4px solid #20c997;
+    }
+    .config-status-inactive {
+        border-left: 4px solid #6c757d;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">
+                    <i class="fas fa-cog"></i> 爬虫配置列表
+                </h5>
+                <button class="btn btn-success" onclick="showNewConfigModal()">
+                    <i class="fas fa-plus"></i> 新建配置
+                </button>
+            </div>
+            <div class="card-body">
+                <!-- 配置列表 -->
+                <div class="row" id="configs-list">
+                    <div class="col-12 text-center text-muted py-5">
+                        <i class="fas fa-spinner fa-spin fa-3x mb-3"></i><br>
+                        加载配置中...
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 新建/编辑配置模态框 -->
+<div class="modal fade" id="configModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="configModalTitle">新建爬虫配置</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="config-form">
+                    <input type="hidden" id="config-id">
+                    
+                    <!-- 基本配置 -->
+                    <div class="mb-3">
+                        <label for="config-name" class="form-label">配置名称 *</label>
+                        <input type="text" class="form-control" id="config-name" 
+                               required placeholder="例如：技术博客爬虫">
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="config-type" class="form-label">配置类型</label>
+                            <select class="form-select" id="config-type">
+                                <option value="seed">种子配置</option>
+                                <option value="rule">规则配置</option>
+                                <option value="global">全局配置</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="config-active" class="form-label">状态</label>
+                            <select class="form-select" id="config-active">
+                                <option value="true">激活</option>
+                                <option value="false">禁用</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <!-- 种子URL -->
+                    <div class="mb-3">
+                        <label for="seed-urls" class="form-label">种子URL *</label>
+                        <textarea class="form-control" id="seed-urls" rows="4" 
+                                  placeholder="每行一个URL，例如：
+https://github.com/trending
+https://news.ycombinator.com
+https://realpython.com" required></textarea>
+                        <small class="form-text text-muted">爬虫将从这些URL开始爬取</small>
+                    </div>
+                    
+                    <!-- 爬取参数 -->
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label for="max-depth" class="form-label">最大深度 *</label>
+                            <select class="form-select" id="max-depth" required>
+                                <option value="1">1 - 浅层爬取</option>
+                                <option value="2" selected>2 - 标准广度</option>
+                                <option value="3">3 - 深入探索</option>
+                                <option value="4">4 - 深度爬取</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label for="max-pages-total" class="form-label">最大页面数 *</label>
+                            <input type="number" class="form-control" id="max-pages-total" 
+                                   value="200" min="10" max="10000" required>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label for="max-pages-domain" class="form-label">每域名最大页数</label>
+                            <input type="number" class="form-control" id="max-pages-domain" 
+                                   value="10" min="1" max="100">
+                        </div>
+                    </div>
+                    
+                    <!-- 关键词配置 -->
+                    <div class="mb-3">
+                        <label for="required-keywords" class="form-label">必需关键词</label>
+                        <textarea class="form-control" id="required-keywords" rows="2" 
+                                  placeholder="每行一个关键词，例如：
+python
+tutorial
+machine learning"></textarea>
+                        <small class="form-text text-muted">页面必须包含至少一个关键词才被标记为相关</small>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="excluded-keywords" class="form-label">排除关键词</label>
+                        <textarea class="form-control" id="excluded-keywords" rows="2" 
+                                  placeholder="每行一个关键词，例如：
+advertisement
+sponsored
+click here"></textarea>
+                        <small class="form-text text-muted">包含这些关键词的页面将被排除</small>
+                    </div>
+                    
+                    <!-- 请求配置 -->
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="delay-min" class="form-label">最小延迟(秒)</label>
+                            <input type="number" class="form-control" id="delay-min" 
+                                   value="1.0" step="0.1" min="0.5" max="10">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="delay-max" class="form-label">最大延迟(秒)</label>
+                            <input type="number" class="form-control" id="delay-max" 
+                                   value="3.0" step="0.1" min="1.0" max="20">
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="timeout" class="form-label">超时时间(秒)</label>
+                            <input type="number" class="form-control" id="timeout" 
+                                   value="10" min="5" max="60">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="concurrent-workers" class="form-label">并发数</label>
+                            <input type="number" class="form-control" id="concurrent-workers" 
+                                   value="3" min="1" max="20">
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="saveConfig()">保存配置</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 删除确认模态框 -->
+<div class="modal fade" id="deleteModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">确认删除</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                确定要删除此配置吗？此操作不可恢复。
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-danger" onclick="confirmDelete()">确认删除</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let configs = [];
+    let configToDelete = null;
+    
+    // 页面加载完成
+    document.addEventListener('DOMContentLoaded', function() {
+        loadConfigs();
+    });
+    
+    // 加载配置
+    function loadConfigs() {
+        fetch('/api/configs')
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    configs = data.data.configs;
+                    renderConfigs();
+                } else {
+                    showMessage('danger', '加载配置失败：' + data.error);
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                showMessage('danger', '加载配置失败');
+            });
+    }
+    
+    // 渲染配置卡片
+    function renderConfigs() {
+        const container = document.getElementById('configs-list');
+        container.innerHTML = '';
+        
+        if (configs.length === 0) {
+            container.innerHTML = `
+                <div class="col-12 text-center text-muted py-5">
+                    <i class="fas fa-cogs fa-3x mb-3"></i><br>
+                    暂无配置，点击右上角按钮创建第一个配置
+                </div>
+            `;
+            return;
+        }
+        
+        configs.forEach(config => {
+            const col = document.createElement('div');
+            col.className = 'col-md-6 col-lg-4 mb-4';
+            
+            // 种子URL计数
+            const seedUrls = config.seed_urls || [];
+            const seedCount = Array.isArray(seedUrls) ? seedUrls.length : JSON.parse(seedUrls || '[]').length;
+            
+            // 状态徽章和样式
+            const statusBadge = config.is_active ? 
+                '<span class="badge bg-success">激活</span>' : 
+                '<span class="badge bg-secondary">禁用</span>';
+            
+            const statusClass = config.is_active ? 'config-status-active' : 'config-status-inactive';
+            
+            col.innerHTML = `
+                <div class="card config-card ${statusClass}" onclick="editConfig(${config.id})">
+                    <div class="card-body">
+                        <h5 class="card-title d-flex justify-content-between align-items-start">
+                            ${config.config_name}
+                            ${statusBadge}
+                        </h5>
+                        <p class="card-text small text-muted">
+                            <i class="fas fa-link"></i> ${seedCount} 个种子URL<br>
+                            <i class="fas fa-layer-group"></i> 最大深度: ${config.max_depth}<br>
+                            <i class="fas fa-file"></i> 最大页面: ${config.max_pages_total}<br>
+                            <i class="fas fa-clock"></i> 更新: ${new Date(config.updated_at).toLocaleDateString('zh-CN')}
+                        </p>
+                        <div class="mt-2">
+                            ${Array.isArray(seedUrls) ? seedUrls.slice(0, 3).map(url => 
+                                `<span class="badge seed-badge">${url.split('/')[2]}</span>`
+                            ).join('') : ''}
+                            ${seedCount > 3 ? '<span class="badge bg-secondary">+' + (seedCount - 3) + '</span>' : ''}
+                        </div>
+                    </div>
+                    <div class="card-footer bg-transparent action-buttons">
+                        <div class="d-flex justify-content-between">
+                            <button class="btn btn-sm btn-outline-primary" onclick="event.stopPropagation(); runConfig(${config.id})">
+                                <i class="fas fa-play"></i> 运行
+                            </button>
+                            <button class="btn btn-sm btn-outline-danger" onclick="event.stopPropagation(); deleteConfig(${config.id})">
+                                <i class="fas fa-trash"></i> 删除
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            container.appendChild(col);
+        });
+    }
+    
+    // 显示新建配置模态框
+    function showNewConfigModal() {
+        document.getElementById('configModalTitle').textContent = '新建爬虫配置';
+        document.getElementById('config-form').reset();
+        document.getElementById('config-id').value = '';
+        
+        // 设置默认值
+        document.getElementById('config-type').value = 'seed';
+        document.getElementById('config-active').value = 'true';
+        document.getElementById('max-depth').value = '2';
+        document.getElementById('max-pages-total').value = '200';
+        document.getElementById('max-pages-domain').value = '10';
+        document.getElementById('delay-min').value = '1.0';
+        document.getElementById('delay-max').value = '3.0';
+        document.getElementById('timeout').value = '10';
+        document.getElementById('concurrent-workers').value = '3';
+        
+        const modal = new bootstrap.Modal(document.getElementById('configModal'));
+        modal.show();
+    }
+    
+    // 编辑配置
+    function editConfig(configId) {
+        const config = configs.find(c => c.id == configId);
+        if (!config) return;
+        
+        document.getElementById('configModalTitle').textContent = '编辑爬虫配置';
+        document.getElementById('config-id').value = config.id;
+        document.getElementById('config-name').value = config.config_name;
+        document.getElementById('config-type').value = config.config_type || 'seed';
+        document.getElementById('config-active').value = config.is_active ? 'true' : 'false';
+        
+        // 处理seed_urls
+        let seedUrlsArray = [];
+        if (Array.isArray(config.seed_urls)) {
+            seedUrlsArray = config.seed_urls;
+        } else if (typeof config.seed_urls === 'string') {
+            try {
+                seedUrlsArray = JSON.parse(config.seed_urls);
+            } catch (e) {
+                seedUrlsArray = [config.seed_urls];
+            }
+        }
+        document.getElementById('seed-urls').value = seedUrlsArray.join('\n');
+        
+        document.getElementById('max-depth').value = config.max_depth || 2;
+        document.getElementById('max-pages-total').value = config.max_pages_total || 200;
+        document.getElementById('max-pages-domain').value = config.max_pages_per_domain || 10;
+        
+        // 设置其他字段（如果有的话）
+        if (document.getElementById('required-keywords')) {
+            document.getElementById('required-keywords').value = Array.isArray(config.required_keywords) ? 
+                config.required_keywords.join('\n') : '';
+        }
+        
+        if (document.getElementById('excluded-keywords')) {
+            document.getElementById('excluded-keywords').value = Array.isArray(config.excluded_keywords) ? 
+                config.excluded_keywords.join('\n') : '';
+        }
+        
+        if (document.getElementById('delay-min')) {
+            document.getElementById('delay-min').value = config.request_delay_min || 1.0;
+        }
+        
+        if (document.getElementById('delay-max')) {
+            document.getElementById('delay-max').value = config.request_delay_max || 3.0;
+        }
+        
+        if (document.getElementById('timeout')) {
+            document.getElementById('timeout').value = config.timeout || 10;
+        }
+        
+        if (document.getElementById('concurrent-workers')) {
+            document.getElementById('concurrent-workers').value = config.concurrent_workers || 3;
+        }
+        
+        const modal = new bootstrap.Modal(document.getElementById('configModal'));
+        modal.show();
+    }
+    
+    // 保存配置
+    function saveConfig() {
+        const configId = document.getElementById('config-id').value;
+        const isEdit = !!configId;
+        
+        // 表单验证
+        const name = document.getElementById('config-name').value.trim();
+        const seedUrls = document.getElementById('seed-urls').value.trim();
+        
+        if (!name) {
+            showMessage('warning', '请输入配置名称');
+            return;
+        }
+        
+        if (!seedUrls) {
+            showMessage('warning', '请输入至少一个种子URL');
+            return;
+        }
+        
+        showLoading('保存配置中...');
+        
+        // 解析种子URL
+        const seedUrlsArray = seedUrls.split('\n')
+            .map(url => url.trim())
+            .filter(url => url.length > 0);
+        
+        const configData = {
+            config_name: name,
+            config_type: document.getElementById('config-type').value,
+            is_active: document.getElementById('config-active').value === 'true',
+            seed_urls: seedUrlsArray,
+            max_depth: parseInt(document.getElementById('max-depth').value),
+            max_pages_total: parseInt(document.getElementById('max-pages-total').value),
+            max_pages_per_domain: parseInt(document.getElementById('max-pages-domain').value)
+        };
+        
+        // 添加可选字段
+        const optionalFields = [
+            'required-keywords', 'excluded-keywords', 
+            'delay-min', 'delay-max', 'timeout', 'concurrent-workers'
+        ];
+        
+        optionalFields.forEach(field => {
+            const element = document.getElementById(field);
+            if (element && element.value) {
+                const fieldName = field.replace('-', '_');
+                if (field.includes('keywords')) {
+                    configData[fieldName] = element.value.split('\n')
+                        .map(k => k.trim())
+                        .filter(k => k.length > 0);
+                } else if (field.includes('delay')) {
+                    configData[fieldName] = parseFloat(element.value);
+                } else {
+                    configData[fieldName] = parseInt(element.value);
+                }
+            }
+        });
+        
+        const url = isEdit ? `/api/configs/${configId}` : '/api/configs';
+        const method = isEdit ? 'PUT' : 'POST';
+        
+        fetch(url, {
+            method: method,
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(configData)
+        })
+        .then(response => response.json())
+        .then(data => {
+            hideLoading();
+            if (data.success) {
+                showMessage('success', isEdit ? '配置更新成功' : '配置创建成功');
+                bootstrap.Modal.getInstance(document.getElementById('configModal')).hide();
+                loadConfigs();
+            } else {
+                showMessage('danger', '保存失败：' + data.error);
+            }
+        })
+        .catch(error => {
+            hideLoading();
+            console.error('Error:', error);
+            showMessage('danger', '保存失败');
+        });
+    }
+    
+    // 删除配置
+    function deleteConfig(configId) {
+        configToDelete = configId;
+        const modal = new bootstrap.Modal(document.getElementById('deleteModal'));
+        modal.show();
+    }
+    
+    // 确认删除
+    function confirmDelete() {
+        if (!configToDelete) return;
+        
+        showLoading('删除中...');
+        
+        fetch(`/api/configs/${configToDelete}`, {
+            method: 'DELETE'
+        })
+        .then(response => response.json())
+        .then(data => {
+            hideLoading();
+            if (data.success) {
+                showMessage('success', '配置删除成功');
+                bootstrap.Modal.getInstance(document.getElementById('deleteModal')).hide();
+                loadConfigs();
+            } else {
+                showMessage('danger', '删除失败：' + data.error);
+            }
+            configToDelete = null;
+        })
+        .catch(error => {
+            hideLoading();
+            console.error('Error:', error);
+            showMessage('danger', '删除失败');
+            configToDelete = null;
+        });
+    }
+    
+    // 运行配置
+    function runConfig(configId) {
+        if (!confirm('确定要立即运行此配置吗？')) return;
+        
+        showLoading('创建任务中...');
+        
+        fetch('/api/tasks', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                config_id: configId
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            hideLoading();
+            if (data.success) {
+                showMessage('success', '任务已创建并开始运行');
+                // 跳转到任务页面
+                window.location.href = '/tasks';
+            } else {
+                showMessage('danger', '运行失败：' + data.error);
+            }
+        })
+        .catch(error => {
+            hideLoading();
+            console.error('Error:', error);
+            showMessage('danger', '运行失败');
+        });
+    }
+</script>
+{% endblock %}

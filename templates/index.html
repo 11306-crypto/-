@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>控制面板 - 1Panel</title>
+    
+    <!-- Bootstrap 5 -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Plotly -->
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
+</head>
+<body>
+    <!-- 导航栏 -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="{{ url_for('views.index') }}">
+                <i class="fas fa-spider"></i> 系统
+            </a>
+            
+            <div class="collapse navbar-collapse">
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">
+                        <a class="nav-link active" href="{{ url_for('views.index') }}">
+                            <i class="fas fa-tachometer-alt"></i> 控制面板
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('views.configs') }}">
+                            <i class="fas fa-cog"></i> 配置管理
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('views.tasks') }}">
+                            <i class="fas fa-tasks"></i> 任务管理
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('views.results') }}">
+                            <i class="fas fa-database"></i> 数据浏览
+                        </a>
+                    </li>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
+                            <i class="fas fa-chart-bar"></i> 数据分析
+                        </a>
+                        <ul class="dropdown-menu">
+                            <li><a class="dropdown-item" href="{{ url_for('views.analysis_domains') }}">域名分析</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('views.analysis_keywords') }}">关键词分析</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('views.analysis_trends') }}">趋势分析</a></li>
+                        </ul>
+                    </li>
+                </ul>
+                
+                <div class="navbar-text">
+                    <span class="badge bg-success">
+                        <i class="fas fa-server"></i> 1Panel环境
+                    </span>
+                    <span class="ms-3">
+                        <i class="fas fa-user"></i> {{ current_user.username if current_user.is_authenticated else '访客' }}
+                    </span>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- 主内容区 -->
+    <div class="container-fluid mt-4">
+        <div class="row">
+            <!-- 左侧快速操作 -->
+            <div class="col-md-3">
+                <div class="card mb-4">
+                    <div class="card-header bg-primary text-white">
+                        <i class="fas fa-bolt"></i> 快速操作
+                    </div>
+                    <div class="card-body">
+                        <button class="btn btn-success w-100 mb-2" onclick="startNewCrawl()">
+                            <i class="fas fa-play"></i> 启动新爬取
+                        </button>
+                        <button class="btn btn-info w-100 mb-2" onclick="importSeedURLs()">
+                            <i class="fas fa-file-import"></i> 导入种子
+                        </button>
+                        <button class="btn btn-warning w-100 mb-2" onclick="exportData()">
+                            <i class="fas fa-file-export"></i> 导出数据
+                        </button>
+                        <button class="btn btn-danger w-100" onclick="stopAllTasks()">
+                            <i class="fas fa-stop"></i> 停止所有任务
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- 系统状态 -->
+                <div class="card">
+                    <div class="card-header bg-info text-white">
+                        <i class="fas fa-heartbeat"></i> 系统状态
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-2">
+                            <small>数据库连接:</small>
+                            <span class="badge bg-success float-end">正常</span>
+                        </div>
+                        <div class="mb-2">
+                            <small>爬虫状态:</small>
+                            <span id="crawler-status" class="badge bg-warning float-end">空闲</span>
+                        </div>
+                        <div class="mb-2">
+                            <small>待处理任务:</small>
+                            <span id="pending-tasks" class="badge bg-secondary float-end">0</span>
+                        </div>
+                        <div class="mb-2">
+                            <small>总数据量:</small>
+                            <span id="total-data" class="badge bg-primary float-end">加载中...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 中间统计图表 -->
+            <div class="col-md-6">
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <i class="fas fa-chart-line"></i> 爬取统计
+                    </div>
+                    <div class="card-body">
+                        <div id="stats-chart" style="height: 300px;"></div>
+                    </div>
+                </div>
+                
+                <!-- 实时日志 -->
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-terminal"></i> 实时日志
+                        <button class="btn btn-sm btn-outline-secondary float-end" onclick="clearLogs()">
+                            清空
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div id="live-logs" class="log-container">
+                            <!-- 日志将通过WebSocket动态加载 -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 右侧最近活动 -->
+            <div class="col-md-3">
+                <div class="card mb-4">
+                    <div class="card-header bg-warning">
+                        <i class="fas fa-history"></i> 最近活动
+                    </div>
+                    <div class="card-body">
+                        <div id="recent-activities">
+                            <!-- 动态加载活动记录 -->
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 种子站点管理 -->
+                <div class="card">
+                    <div class="card-header bg-success text-white">
+                        <i class="fas fa-seedling"></i> 种子站点
+                        <button class="btn btn-sm btn-light float-end" onclick="manageSeeds()">
+                            管理
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div id="seed-sites-list">
+                            <!-- 种子站点列表 -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 快捷配置区域 -->
+        <div class="row mt-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-wrench"></i> 快速配置高广度爬虫
+                    </div>
+                    <div class="card-body">
+                        <form id="quick-config-form">
+                            <div class="row">
+                                <div class="col-md-4">
+                                    <div class="mb-3">
+                                        <label class="form-label">种子URL（每行一个）</label>
+                                        <textarea class="form-control" rows="3" 
+                                                  placeholder="https://example.com" 
+                                                  name="seed_urls" required></textarea>
+                                        <small class="form-text text-muted">支持多个种子站点</small>
+                                    </div>
+                                </div>
+                                
+                                <div class="col-md-4">
+                                    <div class="mb-3">
+                                        <label class="form-label">爬取深度</label>
+                                        <select class="form-select" name="max_depth">
+                                            <option value="1">1 - 浅层爬取</option>
+                                            <option value="2" selected>2 - 标准广度</option>
+                                            <option value="3">3 - 深度广度</option>
+                                            <option value="4">4 - 深入探索</option>
+                                        </select>
+                                    </div>
+                                    
+                                    <div class="mb-3">
+                                        <label class="form-label">最大页面数</label>
+                                        <input type="number" class="form-control" 
+                                               name="max_pages_total" value="200" min="10" max="10000">
+                                    </div>
+                                </div>
+                                
+                                <div class="col-md-4">
+                                    <div class="mb-3">
+                                        <label class="form-label">关键词过滤</label>
+                                        <input type="text" class="form-control" 
+                                               name="keywords" placeholder="python, tutorial, web">
+                                        <small class="form-text text-muted">用逗号分隔多个关键词</small>
+                                    </div>
+                                    
+                                    <div class="mb-3">
+                                        <label class="form-label">延迟设置（秒）</label>
+                                        <div class="input-group">
+                                            <input type="number" class="form-control" 
+                                                   name="delay_min" value="1.0" step="0.1">
+                                            <span class="input-group-text">到</span>
+                                            <input type="number" class="form-control" 
+                                                   name="delay_max" value="3.0" step="0.1">
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="row">
+                                <div class="col-12">
+                                    <button type="submit" class="btn btn-primary">
+                                        <i class="fas fa-rocket"></i> 启动高广度爬取
+                                    </button>
+                                    <button type="button" class="btn btn-outline-secondary" 
+                                            onclick="saveAsConfig()">
+                                        <i class="fas fa-save"></i> 保存为配置
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 页脚 -->
+    <footer class="footer mt-5 py-3 bg-light">
+        <div class="container text-center">
+            <span class="text-muted">
+                <i class="fas fa-code"></i> 基于1Panel部署 | 
+                <i class="fas fa-linux"></i> Ubuntu 22.04 LTS | 
+                <i class="fas fa-python"></i> Python 3.10+
+            </span>
+        </div>
+    </footer>
+    
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- Custom JS -->
+    <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+    
+    <script>
+        // 初始化函数
+        document.addEventListener('DOMContentLoaded', function() {
+            // 加载统计数据
+            loadStats();
+            
+            // 加载种子站点
+            loadSeedSites();
+            
+            // 加载最近活动
+            loadRecentActivities();
+            
+            // 设置自动刷新
+            setInterval(loadStats, 30000); // 每30秒刷新
+            
+            // 配置表单提交
+            document.getElementById('quick-config-form').addEventListener('submit', function(e) {
+                e.preventDefault();
+                startQuickCrawl(this);
+            });
+        });
+        
+        // 加载统计图表
+        function loadStats() {
+            fetch('/api/stats/summary')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        updateStatsChart(data.data);
+                        document.getElementById('total-data').textContent = 
+                            data.data.total_pages + ' 页面';
+                        document.getElementById('pending-tasks').textContent = 
+                            data.data.pending_tasks;
+                    }
+                });
+        }
+        
+        // 其他JavaScript函数...
+    </script>
+</body>
+</html>

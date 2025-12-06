@@ -1,0 +1,1060 @@
+{% extends "layout.html" %}
+
+{% block title %}数据浏览 - 智能爬虫系统{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.4.0/css/buttons.bootstrap5.min.css">
+<style>
+    .data-table-container {
+        background: rgba(33, 37, 41, 0.8);
+        border-radius: 12px;
+        padding: 20px;
+        margin-bottom: 20px;
+    }
+    
+    .filter-card {
+        background: rgba(0, 0, 0, 0.3);
+        border-radius: 10px;
+        padding: 15px;
+        margin-bottom: 20px;
+    }
+    
+    .keyword-badge {
+        background: linear-gradient(135deg, #6c757d 0%, #495057 100%);
+        color: white;
+        margin: 2px;
+        cursor: pointer;
+        transition: all 0.3s;
+    }
+    
+    .keyword-badge:hover {
+        transform: scale(1.05);
+        background: linear-gradient(135deg, #0dcaf0 0%, #0d6efd 100%);
+    }
+    
+    .detail-modal {
+        color: #e0e0e0;
+    }
+    
+    .detail-modal .modal-header {
+        background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+    }
+    
+    .detail-modal .modal-body {
+        max-height: 70vh;
+        overflow-y: auto;
+    }
+    
+    .content-preview {
+        max-height: 300px;
+        overflow-y: auto;
+        background: rgba(0, 0, 0, 0.3);
+        border-radius: 6px;
+        padding: 15px;
+        font-family: 'Consolas', 'Monaco', monospace;
+        font-size: 13px;
+        line-height: 1.5;
+        white-space: pre-wrap;
+        word-break: break-word;
+    }
+    
+    .url-cell {
+        max-width: 300px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    
+    .url-cell a {
+        color: #0dcaf0;
+        text-decoration: none;
+    }
+    
+    .url-cell a:hover {
+        text-decoration: underline;
+        color: #0d6efd;
+    }
+    
+    .status-badge {
+        font-size: 0.8em;
+        padding: 4px 8px;
+    }
+    
+    .action-buttons .btn {
+        padding: 2px 8px;
+        font-size: 0.875em;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- 页面标题和操作 -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-2">
+                <i class="bi bi-database text-info me-2"></i>爬取数据浏览
+            </h2>
+            <p class="text-muted mb-0">查看和管理所有已爬取的数据</p>
+        </div>
+        <div>
+            <button class="btn btn-outline-info me-2" onclick="refreshData()">
+                <i class="bi bi-arrow-clockwise me-1"></i>刷新数据
+            </button>
+            <button class="btn btn-primary" onclick="exportData()">
+                <i class="bi bi-download me-1"></i>导出数据
+            </button>
+        </div>
+    </div>
+    
+    <!-- 过滤卡片 -->
+    <div class="filter-card">
+        <div class="row g-3">
+            <div class="col-md-3">
+                <label class="form-label">域名筛选</label>
+                <select class="form-select select2" id="filter-domain" multiple>
+                    <option value="">全部域名</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">爬取深度</label>
+                <select class="form-select" id="filter-depth">
+                    <option value="">全部深度</option>
+                    <option value="0">深度 0</option>
+                    <option value="1">深度 1</option>
+                    <option value="2">深度 2</option>
+                    <option value="3">深度 3</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">内容相关</label>
+                <select class="form-select" id="filter-relevant">
+                    <option value="">全部</option>
+                    <option value="true">相关</option>
+                    <option value="false">不相关</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">关键词</label>
+                <input type="text" class="form-control" id="filter-keyword" 
+                       placeholder="输入关键词筛选">
+            </div>
+            <div class="col-md-2 d-flex align-items-end">
+                <button class="btn btn-primary w-100" onclick="applyFilters()">
+                    <i class="bi bi-funnel me-1"></i>应用筛选
+                </button>
+            </div>
+        </div>
+        
+        <div class="row mt-3">
+            <div class="col-12">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div class="d-flex align-items-center">
+                        <span class="text-muted me-3">热门关键词:</span>
+                        <div id="hot-keywords">
+                            <!-- 动态加载热门关键词 -->
+                        </div>
+                    </div>
+                    <button class="btn btn-sm btn-outline-secondary" onclick="clearFilters()">
+                        <i class="bi bi-x-circle me-1"></i>清除筛选
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 统计卡片 -->
+    <div class="row mb-4">
+        <div class="col-xl-3 col-md-6 mb-3">
+            <div class="card dashboard-card h-100">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="card-subtitle mb-2 text-muted">总页面数</h6>
+                            <h3 class="card-title mb-0" id="total-pages">0</h3>
+                        </div>
+                        <div class="bg-info bg-opacity-25 p-3 rounded-circle">
+                            <i class="bi bi-file-text text-info" style="font-size: 1.5rem;"></i>
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <small class="text-success">
+                            <i class="bi bi-arrow-up me-1"></i>
+                            <span id="pages-trend">0</span> 今日新增
+                        </small>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-xl-3 col-md-6 mb-3">
+            <div class="card dashboard-card h-100">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="card-subtitle mb-2 text-muted">相关页面</h6>
+                            <h3 class="card-title mb-0" id="relevant-pages">0</h3>
+                        </div>
+                        <div class="bg-success bg-opacity-25 p-3 rounded-circle">
+                            <i class="bi bi-star text-success" style="font-size: 1.5rem;"></i>
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <small class="text-muted">
+                            相关性比率: <span id="relevance-rate">0%</span>
+                        </small>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-xl-3 col-md-6 mb-3">
+            <div class="card dashboard-card h-100">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="card-subtitle mb-2 text-muted">域名数量</h6>
+                            <h3 class="card-title mb-0" id="total-domains">0</h3>
+                        </div>
+                        <div class="bg-warning bg-opacity-25 p-3 rounded-circle">
+                            <i class="bi bi-globe text-warning" style="font-size: 1.5rem;"></i>
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <small class="text-muted">
+                            平均深度: <span id="avg-depth">0</span>
+                        </small>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-xl-3 col-md-6 mb-3">
+            <div class="card dashboard-card h-100">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="card-subtitle mb-2 text-muted">总数据量</h6>
+                            <h3 class="card-title mb-0" id="total-size">0 MB</h3>
+                        </div>
+                        <div class="bg-danger bg-opacity-25 p-3 rounded-circle">
+                            <i class="bi bi-hdd text-danger" style="font-size: 1.5rem;"></i>
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <small class="text-muted">
+                            平均大小: <span id="avg-size">0 KB</span>/页面
+                        </small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 数据表格 -->
+    <div class="data-table-container">
+        <table id="results-table" class="table table-hover table-dark w-100">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>标题</th>
+                    <th>URL</th>
+                    <th>域名</th>
+                    <th>深度</th>
+                    <th>关键词</th>
+                    <th>状态</th>
+                    <th>爬取时间</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                <!-- 数据通过DataTables动态加载 -->
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 详情模态框 -->
+<div class="modal fade detail-modal" id="detailModal" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="bi bi-info-circle me-2"></i>页面详情
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="detail-content">
+                    <!-- 动态加载详情 -->
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
+                <button type="button" class="btn btn-primary" onclick="window.open(currentDetailUrl, '_blank')">
+                    <i class="bi bi-box-arrow-up-right me-1"></i>访问原页面
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 导出选项模态框 -->
+<div class="modal fade" id="exportModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">导出数据选项</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label">导出格式</label>
+                    <select class="form-select" id="export-format">
+                        <option value="csv">CSV格式</option>
+                        <option value="json">JSON格式</option>
+                        <option value="excel">Excel格式</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">数据范围</label>
+                    <select class="form-select" id="export-range">
+                        <option value="all">全部数据</option>
+                        <option value="filtered">当前筛选结果</option>
+                        <option value="selected">选中行</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">包含字段</label>
+                    <select class="form-select select2" id="export-fields" multiple>
+                        <option value="url" selected>URL</option>
+                        <option value="title" selected>标题</option>
+                        <option value="domain" selected>域名</option>
+                        <option value="depth" selected>深度</option>
+                        <option value="keywords" selected>关键词</option>
+                        <option value="is_relevant" selected>相关性</option>
+                        <option value="crawled_at" selected>爬取时间</option>
+                        <option value="description">描述</option>
+                        <option value="content_snippet">内容摘要</option>
+                        <option value="status_code">状态码</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="performExport()">
+                    <i class="bi bi-download me-1"></i>开始导出
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.datatables.net/buttons/2.4.0/js/dataTables.buttons.min.js"></script>
+<script src="https://cdn.datatables.net/buttons/2.4.0/js/buttons.bootstrap5.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdn.datatables.net/buttons/2.4.0/js/buttons.html5.min.js"></script>
+<script src="https://cdn.datatables.net/buttons/2.4.0/js/buttons.print.min.js"></script>
+
+<script>
+    let resultsTable = null;
+    let currentDetailUrl = '';
+    let appliedFilters = {};
+    
+    $(document).ready(function() {
+        initDataTable();
+        loadStats();
+        loadDomains();
+        loadHotKeywords();
+        
+        // 设置筛选器的默认值
+        $('#filter-depth').val('');
+        $('#filter-relevant').val('');
+    });
+    
+    function initDataTable() {
+        resultsTable = $('#results-table').DataTable({
+            ajax: {
+                url: '/api/results/datatable',
+                data: function(d) {
+                    // 添加自定义筛选参数
+                    d.domain = $('#filter-domain').val();
+                    d.depth = $('#filter-depth').val();
+                    d.is_relevant = $('#filter-relevant').val();
+                    d.keyword = $('#filter-keyword').val();
+                    
+                    // 保存当前筛选条件
+                    appliedFilters = {
+                        domain: d.domain,
+                        depth: d.depth,
+                        is_relevant: d.is_relevant,
+                        keyword: d.keyword
+                    };
+                }
+            },
+            columns: [
+                { data: 'id' },
+                { 
+                    data: 'title',
+                    render: function(data, type, row) {
+                        return data ? data.substring(0, 50) + (data.length > 50 ? '...' : '') : '无标题';
+                    }
+                },
+                { 
+                    data: 'url',
+                    className: 'url-cell',
+                    render: function(data, type, row) {
+                        return `<a href="${data}" target="_blank" title="${data}">${data.substring(0, 40)}...</a>`;
+                    }
+                },
+                { data: 'domain' },
+                { 
+                    data: 'depth',
+                    render: function(data) {
+                        const colors = ['secondary', 'info', 'primary', 'warning'];
+                        const color = colors[data] || 'dark';
+                        return `<span class="badge bg-${color} status-badge">深度 ${data}</span>`;
+                    }
+                },
+                { 
+                    data: 'keywords_found',
+                    render: function(data) {
+                        if (!data || data.length === 0) return '<span class="text-muted">无</span>';
+                        
+                        let keywords = data;
+                        if (typeof data === 'string') {
+                            try {
+                                keywords = JSON.parse(data);
+                            } catch (e) {
+                                keywords = [];
+                            }
+                        }
+                        
+                        return keywords.slice(0, 3).map(k => 
+                            `<span class="badge keyword-badge">${k}</span>`
+                        ).join(' ') + (keywords.length > 3 ? 
+                            `<span class="badge bg-secondary">+${keywords.length - 3}</span>` : '');
+                    }
+                },
+                { 
+                    data: 'is_relevant',
+                    render: function(data) {
+                        return data ? 
+                            '<span class="badge bg-success status-badge">相关</span>' :
+                            '<span class="badge bg-secondary status-badge">不相关</span>';
+                    }
+                },
+                { 
+                    data: 'crawled_at',
+                    render: function(data) {
+                        return new Date(data).toLocaleString('zh-CN');
+                    }
+                },
+                {
+                    data: 'id',
+                    orderable: false,
+                    render: function(data, type, row) {
+                        return `
+                            <div class="action-buttons">
+                                <button class="btn btn-sm btn-outline-info me-1" onclick="showDetail(${data})" 
+                                        data-bs-toggle="tooltip" title="查看详情">
+                                    <i class="bi bi-eye"></i>
+                                </button>
+                                <button class="btn btn-sm btn-outline-warning" onclick="reanalyze(${data})"
+                                        data-bs-toggle="tooltip" title="重新分析">
+                                    <i class="bi bi-arrow-repeat"></i>
+                                </button>
+                            </div>
+                        `;
+                    }
+                }
+            ],
+            pageLength: 25,
+            lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, '全部']],
+            language: {
+                url: '//cdn.datatables.net/plug-ins/1.13.6/i18n/zh-CN.json'
+            },
+            dom: '<"row"<"col-sm-12 col-md-6"l><"col-sm-12 col-md-6"f>><"row"<"col-sm-12"tr>><"row"<"col-sm-12 col-md-5"i><"col-sm-12 col-md-7"p>>',
+            buttons: [
+                {
+                    extend: 'copy',
+                    text: '<i class="bi bi-clipboard"></i> 复制',
+                    className: 'btn btn-outline-secondary'
+                },
+                {
+                    extend: 'excel',
+                    text: '<i class="bi bi-file-excel"></i> Excel',
+                    className: 'btn btn-outline-success'
+                },
+                {
+                    extend: 'pdf',
+                    text: '<i class="bi bi-file-pdf"></i> PDF',
+                    className: 'btn btn-outline-danger'
+                },
+                {
+                    text: '<i class="bi bi-trash"></i> 批量删除',
+                    className: 'btn btn-outline-danger',
+                    action: function() {
+                        deleteSelectedRows();
+                    }
+                }
+            ],
+            select: {
+                style: 'multi'
+            },
+            order: [[7, 'desc']], // 默认按爬取时间降序
+            stateSave: true
+        });
+        
+        // 初始化工具提示
+        $('#results-table').on('draw.dt', function() {
+            $('[data-bs-toggle="tooltip"]').tooltip();
+        });
+    }
+    
+    function loadStats() {
+        fetch('/api/results/stats')
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    $('#total-pages').text(data.data.total_pages.toLocaleString());
+                    $('#relevant-pages').text(data.data.relevant_pages.toLocaleString());
+                    $('#total-domains').text(data.data.total_domains.toLocaleString());
+                    $('#total-size').text((data.data.total_size / 1024 / 1024).toFixed(2) + ' MB');
+                    $('#pages-trend').text(data.data.today_pages.toLocaleString());
+                    
+                    const relevanceRate = data.data.total_pages > 0 ? 
+                        ((data.data.relevant_pages / data.data.total_pages) * 100).toFixed(1) : 0;
+                    $('#relevance-rate').text(relevanceRate + '%');
+                    
+                    $('#avg-depth').text(data.data.avg_depth.toFixed(1));
+                    $('#avg-size').text((data.data.avg_size / 1024).toFixed(1) + ' KB');
+                }
+            })
+            .catch(error => {
+                console.error('加载统计失败:', error);
+            });
+    }
+    
+    function loadDomains() {
+        fetch('/api/results/domains')
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    const select = $('#filter-domain');
+                    data.data.forEach(domain => {
+                        select.append(new Option(domain.domain, domain.domain));
+                    });
+                    
+                    // 重新初始化Select2
+                    select.select2({
+                        theme: 'bootstrap-5',
+                        placeholder: '选择域名',
+                        allowClear: true
+                    });
+                }
+            })
+            .catch(error => {
+                console.error('加载域名失败:', error);
+            });
+    }
+    
+    function loadHotKeywords() {
+        fetch('/api/results/hot-keywords?limit=10')
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    const container = $('#hot-keywords');
+                    container.empty();
+                    
+                    data.data.forEach(keyword => {
+                        container.append(`
+                            <span class="badge keyword-badge me-2 mb-2" 
+                                  onclick="filterByKeyword('${keyword.keyword}')">
+                                ${keyword.keyword} 
+                                <span class="badge bg-dark ms-1">${keyword.count}</span>
+                            </span>
+                        `);
+                    });
+                }
+            })
+            .catch(error => {
+                console.error('加载热门关键词失败:', error);
+            });
+    }
+    
+    function applyFilters() {
+        if (resultsTable) {
+            resultsTable.ajax.reload();
+            loadStats(); // 重新加载统计数据
+        }
+    }
+    
+    function clearFilters() {
+        $('#filter-domain').val(null).trigger('change');
+        $('#filter-depth').val('');
+        $('#filter-relevant').val('');
+        $('#filter-keyword').val('');
+        
+        if (resultsTable) {
+            resultsTable.search('').columns().search('').draw();
+            loadStats(); // 重新加载统计数据
+        }
+    }
+    
+    function filterByKeyword(keyword) {
+        $('#filter-keyword').val(keyword);
+        applyFilters();
+    }
+    
+    function refreshData() {
+        showNotification('正在刷新数据...', 'info');
+        if (resultsTable) {
+            resultsTable.ajax.reload(null, false);
+            loadStats();
+            loadHotKeywords();
+        }
+    }
+    
+    function showDetail(pageId) {
+        fetch(`/api/results/${pageId}`)
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    const page = data.data;
+                    currentDetailUrl = page.url;
+                    
+                    let keywords = '';
+                    if (page.keywords_found && page.keywords_found.length > 0) {
+                        keywords = page.keywords_found.map(k => 
+                            `<span class="badge bg-info me-1 mb-1">${k}</span>`
+                        ).join('');
+                    } else {
+                        keywords = '<span class="text-muted">无关键词</span>';
+                    }
+                    
+                    const content = `
+                        <div class="row">
+                            <div class="col-md-6">
+                                <h5 class="fw-bold mb-3">基本信息</h5>
+                                <table class="table table-sm table-dark">
+                                    <tr>
+                                        <th style="width: 100px;">URL:</th>
+                                        <td><a href="${page.url}" target="_blank">${page.url}</a></td>
+                                    </tr>
+                                    <tr>
+                                        <th>标题:</th>
+                                        <td>${page.title || '无标题'}</td>
+                                    </tr>
+                                    <tr>
+                                        <th>域名:</th>
+                                        <td><span class="badge bg-secondary">${page.domain}</span></td>
+                                    </tr>
+                                    <tr>
+                                        <th>深度:</th>
+                                        <td><span class="badge bg-primary">${page.depth}</span></td>
+                                    </tr>
+                                    <tr>
+                                        <th>状态码:</th>
+                                        <td><span class="badge ${page.status_code === 200 ? 'bg-success' : 'bg-warning'}">${page.status_code}</span></td>
+                                    </tr>
+                                </table>
+                            </div>
+                            <div class="col-md-6">
+                                <h5 class="fw-bold mb-3">分析信息</h5>
+                                <table class="table table-sm table-dark">
+                                    <tr>
+                                        <th style="width: 100px;">相关性:</th>
+                                        <td>
+                                            ${page.is_relevant ? 
+                                                '<span class="badge bg-success">相关</span>' : 
+                                                '<span class="badge bg-secondary">不相关</span>'}
+                                            <span class="ms-2">评分: ${page.relevance_score || 0}</span>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <th>关键词:</th>
+                                        <td>${keywords}</td>
+                                    </tr>
+                                    <tr>
+                                        <th>语言:</th>
+                                        <td>${page.language || '未知'}</td>
+                                    </tr>
+                                    <tr>
+                                        <th>内容长度:</th>
+                                        <td>${page.content_length ? (page.content_length / 1024).toFixed(2) + ' KB' : '未知'}</td>
+                                    </tr>
+                                    <tr>
+                                        <th>爬取时间:</th>
+                                        <td>${new Date(page.crawled_at).toLocaleString('zh-CN')}</td>
+                                    </tr>
+                                </table>
+                            </div>
+                        </div>
+                        
+                        <hr class="my-4">
+                        
+                        <h5 class="fw-bold mb-3">内容摘要</h5>
+                        <div class="content-preview">
+                            ${page.content_snippet || page.description || '无内容摘要'}
+                        </div>
+                        
+                        ${page.description ? `
+                            <div class="mt-3">
+                                <h6 class="fw-bold">页面描述</h6>
+                                <p class="text-muted">${page.description}</p>
+                            </div>
+                        ` : ''}
+                    `;
+                    
+                    $('#detail-content').html(content);
+                    new bootstrap.Modal(document.getElementById('detailModal')).show();
+                } else {
+                    showNotification('加载详情失败: ' + data.error, 'danger');
+                }
+            })
+            .catch(error => {
+                console.error('加载详情失败:', error);
+                showNotification('加载详情失败', 'danger');
+            });
+    }
+    
+    function reanalyze(pageId) {
+        fetch(`/api/results/${pageId}/reanalyze`, { method: 'POST' })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showNotification('重新分析完成', 'success');
+                    if (resultsTable) {
+                        resultsTable.ajax.reload(null, false);
+                    }
+                } else {
+                    showNotification('重新分析失败: ' + data.error, 'danger');
+                }
+            })
+            .catch(error => {
+                console.error('重新分析失败:', error);
+                showNotification('重新分析失败', 'danger');
+            });
+    }
+    
+    function exportData() {
+        new bootstrap.Modal(document.getElementById('exportModal')).show();
+    }
+    
+    function performExport() {
+        const format = $('#export-format').val();
+        const range = $('#export-range').val();
+        const fields = $('#export-fields').val();
+        
+        let url = `/api/results/export?format=${format}`;
+        url += `&fields=${fields.join(',')}`;
+        
+        if (range === 'filtered') {
+            // 添加当前筛选条件
+            const params = new URLSearchParams();
+            Object.keys(appliedFilters).forEach(key => {
+                if (appliedFilters[key]) {
+                    params.append(key, appliedFilters[key]);
+                }
+            });
+            url += '&' + params.toString();
+        }
+        
+        window.location.href = url;
+        bootstrap.Modal.getInstance(document.getElementById('exportModal')).hide();
+    }
+    
+    function deleteSelectedRows() {
+        const selectedRows = resultsTable.rows({ selected: true }).data().toArray();
+        
+        if (selectedRows.length === 0) {
+            showNotification('请先选择要删除的行', 'warning');
+            return;
+        }
+        
+        confirmDialog(`确定要删除选中的 ${selectedRows.length} 条记录吗？`, function() {
+            const ids = selectedRows.map(row => row.id);
+            
+            fetch('/api/results/delete', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ ids: ids })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showNotification(`成功删除 ${data.data.deleted} 条记录`, 'success');
+                    if (resultsTable) {
+                        resultsTable.ajax.reload();
+                        loadStats();
+                    }
+                } else {
+                    showNotification('删除失败: ' + data.error, 'danger');
+                }
+            })
+            .catch(error => {
+                console.error('删除失败:', error);
+                showNotification('删除失败', 'danger');
+            });
+        });
+    }
+</script>
+{% endblock %}
+
+@views_bp.route('/profile')
+@login_required
+def profile():
+    """用户个人资料页面"""
+    # 暂时重定向到首页，或创建一个简单的个人资料页面
+    flash('个人资料功能开发中...', 'info')
+    return redirect(url_for('views.index'))
+
+@views_bp.route('/settings')
+@login_required
+def settings():
+    """系统设置页面"""
+    # 暂时重定向到首页
+    flash('系统设置功能开发中...', 'info')
+    return redirect(url_for('views.index'))
+
+# 其他可能的缺失端点
+@views_bp.route('/api/check-auth')
+def api_check_auth():
+    """检查认证状态（用于AJAX请求）"""
+    return jsonify({
+        'authenticated': current_user.is_authenticated,
+        'username': current_user.username if current_user.is_authenticated else None
+    })
+
+@views_bp.route('/api/results/datatable')
+@login_required
+def api_results_datatable():
+    """DataTable API端点"""
+    try:
+        # 获取分页参数
+        draw = request.args.get('draw', 1, type=int)
+        start = request.args.get('start', 0, type=int)
+        length = request.args.get('length', 25, type=int)
+        
+        # 构建查询
+        query = CrawledPage.query
+        
+        # 应用过滤条件
+        domain = request.args.get('domain')
+        depth = request.args.get('depth')
+        is_relevant = request.args.get('is_relevant')
+        keyword = request.args.get('keyword')
+        
+        if domain:
+            query = query.filter(CrawledPage.domain.contains(domain))
+        if depth:
+            query = query.filter(CrawledPage.depth == int(depth))
+        if is_relevant in ['true', 'false']:
+            query = query.filter(CrawledPage.is_relevant == (is_relevant == 'true'))
+        if keyword:
+            query = query.filter(
+                db.or_(
+                    CrawledPage.title.contains(keyword),
+                    CrawledPage.description.contains(keyword),
+                    CrawledPage.content_snippet.contains(keyword),
+                    CrawledPage.keywords_found.contains(keyword)
+                )
+            )
+        
+        # 获取总数和过滤后的总数
+        total_records = CrawledPage.query.count()
+        filtered_records = query.count()
+        
+        # 排序和分页
+        order_column = request.args.get('order[0][column]', '7')
+        order_dir = request.args.get('order[0][dir]', 'desc')
+        
+        # 映射列索引到字段名
+        column_map = {
+            '0': 'id',
+            '1': 'title',
+            '2': 'url',
+            '3': 'domain',
+            '4': 'depth',
+            '5': 'keywords_found',
+            '6': 'is_relevant',
+            '7': 'crawled_at'
+        }
+        
+        order_by = column_map.get(order_column, 'crawled_at')
+        if order_dir == 'desc':
+            query = query.order_by(db.desc(getattr(CrawledPage, order_by, 'crawled_at')))
+        else:
+            query = query.order_by(db.asc(getattr(CrawledPage, order_by, 'crawled_at')))
+        
+        results = query.offset(start).limit(length).all()
+        
+        # 格式化数据
+        data = []
+        for page in results:
+            data.append({
+                'id': page.id,
+                'title': page.title or '',
+                'url': page.url,
+                'domain': page.domain or '',
+                'depth': page.depth or 0,
+                'keywords_found': page.keywords_found or [],
+                'is_relevant': page.is_relevant or False,
+                'crawled_at': page.crawled_at.isoformat() if page.crawled_at else '',
+                'status_code': page.status_code or 0,
+                'description': page.description or '',
+                'content_snippet': page.content_snippet or '',
+                'content_length': page.content_length or 0
+            })
+        
+        return jsonify({
+            'draw': draw,
+            'recordsTotal': total_records,
+            'recordsFiltered': filtered_records,
+            'data': data
+        })
+        
+    except Exception as e:
+        logger.error(f"DataTable查询失败: {str(e)}")
+        return jsonify({
+            'draw': 1,
+            'recordsTotal': 0,
+            'recordsFiltered': 0,
+            'data': [],
+            'error': str(e)
+        }), 500
+
+@views_bp.route('/api/results/stats')
+@login_required
+def api_results_stats():
+    """获取结果统计"""
+    try:
+        from sqlalchemy import func, desc
+        from datetime import datetime, timedelta
+        
+        # 基本统计
+        total_pages = CrawledPage.query.count()
+        relevant_pages = CrawledPage.query.filter_by(is_relevant=True).count()
+        
+        # 域名数量
+        domain_count = db.session.query(func.count(func.distinct(CrawledPage.domain))).scalar() or 0
+        
+        # 平均深度
+        avg_depth = db.session.query(func.avg(CrawledPage.depth)).scalar() or 0
+        
+        # 今日新增
+        today = datetime.now().date()
+        today_pages = CrawledPage.query.filter(
+            db.cast(CrawledPage.crawled_at, db.Date) == today
+        ).count()
+        
+        # 数据大小估算
+        avg_size = db.session.query(func.avg(CrawledPage.content_length)).scalar() or 0
+        total_size = total_pages * avg_size
+        
+        return jsonify({
+            'success': True,
+            'data': {
+                'total_pages': total_pages,
+                'relevant_pages': relevant_pages,
+                'total_domains': domain_count,
+                'avg_depth': float(avg_depth),
+                'today_pages': today_pages,
+                'avg_size': float(avg_size),
+                'total_size': float(total_size)
+            }
+        })
+        
+    except Exception as e:
+        logger.error(f"获取统计失败: {str(e)}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@views_bp.route('/api/results/domains')
+@login_required
+def api_results_domains():
+    """获取域名列表"""
+    try:
+        domains = db.session.query(
+            CrawledPage.domain
+        ).filter(
+            CrawledPage.domain.isnot(None),
+            CrawledPage.domain != ''
+        ).distinct().order_by(CrawledPage.domain).all()
+        
+        return jsonify({
+            'success': True,
+            'data': [{'domain': d[0]} for d in domains if d[0]]
+        })
+        
+    except Exception as e:
+        logger.error(f"获取域名列表失败: {str(e)}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@views_bp.route('/api/results/hot-keywords')
+@login_required
+def api_results_hot_keywords():
+    """获取热门关键词"""
+    try:
+        limit = request.args.get('limit', 10, type=int)
+        
+        # 这里简化处理，实际应该从keywords_found字段提取
+        # 由于keywords_found是JSON字段，需要特殊处理
+        all_pages = CrawledPage.query.filter(
+            CrawledPage.keywords_found.isnot(None)
+        ).limit(100).all()
+        
+        keyword_count = {}
+        for page in all_pages:
+            keywords = page.keywords_found
+            if isinstance(keywords, list):
+                for keyword in keywords:
+                    if keyword:
+                        keyword_count[keyword] = keyword_count.get(keyword, 0) + 1
+        
+        # 排序并取前limit个
+        hot_keywords = sorted(keyword_count.items(), key=lambda x: x[1], reverse=True)[:limit]
+        
+        return jsonify({
+            'success': True,
+            'data': [{'keyword': k, 'count': c} for k, c in hot_keywords]
+        })
+        
+    except Exception as e:
+        logger.error(f"获取热门关键词失败: {str(e)}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@views_bp.route('/api/results/<int:page_id>')
+@login_required
+def api_results_detail(page_id):
+    """获取页面详情"""
+    try:
+        page = CrawledPage.query.get_or_404(page_id)
+        
+        return jsonify({
+            'success': True,
+            'data': {
+                'id': page.id,
+                'url': page.url,
+                'title': page.title or '',
+                'domain': page.domain or '',
+                'depth': page.depth or 0,
+                'status_code': page.status_code or 0,
+                'content_type': page.content_type or '',
+                'content_length': page.content_length or 0,
+                'keywords_found': page.keywords_found or [],
+                'is_relevant': page.is_relevant or False,
+                'description': page.description or '',
+                'content_snippet': page.content_snippet or '',
+                'crawled_at': page.crawled_at.isoformat() if page.crawled_at else '',
+                'task_id': page.task_id
+            }
+        })
+        
+    except Exception as e:
+        logger.error(f"获取页面详情失败: {str(e)}")
+        return jsonify({'success': False, 'error': str(e)}), 500

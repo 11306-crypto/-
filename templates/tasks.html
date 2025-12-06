@@ -1,0 +1,1226 @@
+{% extends "layout.html" %}
+
+{% block title %}任务管理 - 智能爬虫系统{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+<style>
+    :root {
+        --success-color: #198754;
+        --warning-color: #ffc107;
+        --info-color: #0dcaf0;
+        --danger-color: #dc3545;
+        --secondary-color: #6c757d;
+    }
+    
+    .task-card {
+        transition: all 0.3s;
+        border-left: 5px solid transparent;
+        margin-bottom: 15px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: rgba(255, 255, 255, 0.05);
+    }
+    
+    .task-card.status-running {
+        border-left-color: var(--success-color);
+        background: linear-gradient(135deg, rgba(25, 135, 84, 0.1) 0%, rgba(255, 255, 255, 0.05) 100%);
+    }
+    
+    .task-card.status-pending {
+        border-left-color: var(--warning-color);
+        background: linear-gradient(135deg, rgba(255, 193, 7, 0.1) 0%, rgba(255, 255, 255, 0.05) 100%);
+    }
+    
+    .task-card.status-completed {
+        border-left-color: var(--info-color);
+        background: linear-gradient(135deg, rgba(13, 202, 240, 0.1) 0%, rgba(255, 255, 255, 0.05) 100%);
+    }
+    
+    .task-card.status-failed {
+        border-left-color: var(--danger-color);
+        background: linear-gradient(135deg, rgba(220, 53, 69, 0.1) 0%, rgba(255, 255, 255, 0.05) 100%);
+    }
+    
+    .task-card.status-stopped {
+        border-left-color: var(--secondary-color);
+        background: linear-gradient(135deg, rgba(108, 117, 125, 0.1) 0%, rgba(255, 255, 255, 0.05) 100%);
+    }
+    
+    .task-progress {
+        height: 8px;
+        border-radius: 4px;
+        overflow: hidden;
+        background: rgba(0, 0, 0, 0.2);
+    }
+    
+    .task-progress .progress-bar {
+        transition: width 0.6s ease;
+    }
+    
+    .task-actions .btn {
+        padding: 2px 8px;
+        font-size: 0.875em;
+        margin-bottom: 2px;
+    }
+    
+    .config-badge {
+        background: rgba(13, 110, 253, 0.2);
+        color: #0dcaf0;
+        border: 1px solid rgba(13, 202, 240, 0.3);
+        font-size: 0.85em;
+    }
+    
+    .stats-badge {
+        font-size: 0.75em;
+        padding: 2px 6px;
+        border-radius: 10px;
+        background: rgba(0, 0, 0, 0.2);
+        color: #b0b0b0;
+    }
+    
+    .task-log {
+        font-family: 'Consolas', 'Monaco', monospace;
+        font-size: 0.85em;
+        max-height: 200px;
+        overflow-y: auto;
+    }
+    
+    .log-time {
+        color: #6c757d;
+        font-size: 0.8em;
+    }
+    
+    .log-message {
+        color: #e0e0e0;
+    }
+    
+    .log-error {
+        color: #dc3545;
+    }
+    
+    .log-warning {
+        color: #ffc107;
+    }
+    
+    .log-info {
+        color: #0dcaf0;
+    }
+    
+    .log-success {
+        color: #198754;
+    }
+    
+    .dashboard-card {
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 8px;
+        transition: transform 0.3s;
+    }
+    
+    .dashboard-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+    }
+    
+    .modal-content {
+        background: #1e1e1e;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    
+    .modal-header {
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    
+    .modal-footer {
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    
+    .log-container {
+        background: #121212;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 4px;
+        padding: 10px;
+        font-family: monospace;
+        max-height: 400px;
+        overflow-y: auto;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- 页面标题和操作 -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-2">
+                <i class="bi bi-list-task text-info me-2"></i>爬虫任务管理
+            </h2>
+            <p class="text-muted mb-0">监控和管理爬虫任务的执行状态</p>
+        </div>
+        <div>
+            <button class="btn btn-outline-info me-2" onclick="refreshTasks()">
+                <i class="bi bi-arrow-clockwise me-1"></i>刷新
+            </button>
+            <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newTaskModal">
+                <i class="bi bi-plus-circle me-1"></i>新建任务
+            </button>
+        </div>
+    </div>
+    
+    <!-- 任务统计 -->
+    <div class="row mb-4">
+        <div class="col-xl-2 col-md-4 col-sm-6 mb-3">
+            <div class="card dashboard-card">
+                <div class="card-body text-center">
+                    <h6 class="card-subtitle mb-2 text-muted">运行中</h6>
+                    <h3 class="card-title text-success" id="running-count">0</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-2 col-md-4 col-sm-6 mb-3">
+            <div class="card dashboard-card">
+                <div class="card-body text-center">
+                    <h6 class="card-subtitle mb-2 text-muted">等待中</h6>
+                    <h3 class="card-title text-warning" id="pending-count">0</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-2 col-md-4 col-sm-6 mb-3">
+            <div class="card dashboard-card">
+                <div class="card-body text-center">
+                    <h6 class="card-subtitle mb-2 text-muted">已完成</h6>
+                    <h3 class="card-title text-info" id="completed-count">0</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-2 col-md-4 col-sm-6 mb-3">
+            <div class="card dashboard-card">
+                <div class="card-body text-center">
+                    <h6 class="card-subtitle mb-2 text-muted">已失败</h6>
+                    <h3 class="card-title text-danger" id="failed-count">0</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-2 col-md-4 col-sm-6 mb-3">
+            <div class="card dashboard-card">
+                <div class="card-body text-center">
+                    <h6 class="card-subtitle mb-2 text-muted">总任务</h6>
+                    <h3 class="card-title" id="total-count">0</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-2 col-md-4 col-sm-6 mb-3">
+            <div class="card dashboard-card">
+                <div class="card-body text-center">
+                    <h6 class="card-subtitle mb-2 text-muted">总页面</h6>
+                    <h3 class="card-title" id="total-pages">0</h3>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 任务列表 -->
+    <div class="card mb-4">
+        <div class="card-header">
+            <div class="d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">任务列表</h5>
+                <div>
+                    <div class="form-check form-switch d-inline-block me-3">
+                        <input class="form-check-input" type="checkbox" id="auto-refresh" checked>
+                        <label class="form-check-label" for="auto-refresh">自动刷新</label>
+                    </div>
+                    <select class="form-select form-select-sm d-inline-block w-auto" id="status-filter">
+                        <option value="">全部状态</option>
+                        <option value="running">运行中</option>
+                        <option value="pending">等待中</option>
+                        <option value="completed">已完成</option>
+                        <option value="failed">已失败</option>
+                        <option value="stopped">已停止</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+        <div class="card-body">
+            <div id="tasks-container">
+                <!-- 任务卡片将动态加载到这里 -->
+                <div class="text-center py-5">
+                    <div class="spinner-border text-info" role="status">
+                        <span class="visually-hidden">加载中...</span>
+                    </div>
+                    <div class="mt-2 text-muted">正在加载任务...</div>
+                </div>
+            </div>
+            
+            <!-- 分页 -->
+            <nav class="mt-4" id="tasks-pagination">
+                <ul class="pagination justify-content-center mb-0">
+                </ul>
+            </nav>
+        </div>
+    </div>
+</div>
+
+<!-- 任务详情模态框 -->
+<div class="modal fade" id="taskDetailModal" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="bi bi-info-circle me-2"></i>任务详情
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="task-detail-content">
+                    <!-- 动态加载详情 -->
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 任务日志模态框 -->
+<div class="modal fade" id="taskLogModal" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="bi bi-terminal me-2"></i>任务日志
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="text-muted">实时日志流</span>
+                        <div>
+                            <button class="btn btn-sm btn-outline-secondary me-2" onclick="pauseLogStream()" id="pause-log-btn">
+                                <i class="bi bi-pause"></i> 暂停
+                            </button>
+                            <button class="btn btn-sm btn-outline-secondary" onclick="clearLogs()">
+                                <i class="bi bi-trash"></i> 清空
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="log-container" id="live-task-logs">
+                    <!-- 日志将动态显示在这里 -->
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 新建任务模态框 -->
+<div class="modal fade" id="newTaskModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">新建爬虫任务</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="new-task-form">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">任务名称</label>
+                            <input type="text" class="form-control" id="task-name" 
+                                   placeholder="例如：技术博客爬虫任务" required>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">配置模板</label>
+                            <select class="form-select" id="task-config" required>
+                                <option value="">请选择配置...</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">优先级</label>
+                            <select class="form-select" id="task-priority">
+                                <option value="low">低</option>
+                                <option value="normal" selected>普通</option>
+                                <option value="high">高</option>
+                                <option value="urgent">紧急</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">并发数</label>
+                            <input type="number" class="form-control" id="task-workers" 
+                                   value="3" min="1" max="20">
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">自定义种子URL（可选）</label>
+                        <textarea class="form-control" id="task-seeds" rows="3" 
+                                  placeholder="每行一个URL，留空使用配置中的种子"></textarea>
+                        <small class="text-muted">覆盖配置中的种子URL</small>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">任务说明</label>
+                        <textarea class="form-control" id="task-description" rows="2" 
+                                  placeholder="任务描述或备注"></textarea>
+                    </div>
+                    
+                    <div class="mb-3 form-check">
+                        <input type="checkbox" class="form-check-input" id="task-immediate" checked>
+                        <label class="form-check-label" for="task-immediate">立即启动</label>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="createTask()">创建任务</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<!-- 引入 Socket.IO 和 jQuery -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.5.4/socket.io.min.js"></script>
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script>
+    let currentPage = 1;
+    const perPage = 10;
+    let tasksData = [];
+    let socket = null;
+    let currentTaskId = null;
+    let logStreamPaused = false;
+    let autoRefreshInterval = null;
+    
+    $(document).ready(function() {
+        loadTasks();
+        loadConfigs();
+        setupWebSocket();
+        setupAutoRefresh();
+        
+        // 状态筛选器事件
+        $('#status-filter').on('change', function() {
+            currentPage = 1;
+            loadTasks();
+        });
+        
+        // 自动刷新开关
+        $('#auto-refresh').on('change', function() {
+            if (this.checked) {
+                setupAutoRefresh();
+            } else {
+                clearAutoRefresh();
+            }
+        });
+    });
+    
+    function setupWebSocket() {
+        try {
+            // 如果没有全局的 io，从 CDN 加载
+            if (typeof io === 'undefined') {
+                console.warn('Socket.IO 未加载，跳过实时功能');
+                return;
+            }
+            
+            // 简化连接，避免复杂的配置
+            socket = io({
+                transports: ['polling', 'websocket'],
+                reconnection: true,
+                reconnectionAttempts: 5,
+                reconnectionDelay: 1000
+            });
+            
+            socket.on('connect', function() {
+                console.log('WebSocket连接成功');
+            });
+            
+            socket.on('task_update', function(data) {
+                // 实时更新任务状态
+                updateTaskStatus(data);
+            });
+            
+            socket.on('task_log', function(data) {
+                // 实时显示日志
+                if (!logStreamPaused && data.task_id === currentTaskId) {
+                    appendLog(data.log);
+                }
+            });
+            
+            socket.on('disconnect', function() {
+                console.log('WebSocket连接断开');
+            });
+            
+            socket.on('connect_error', function(error) {
+                console.warn('WebSocket连接错误:', error);
+            });
+        } catch (error) {
+            console.error('WebSocket初始化失败:', error);
+        }
+    }
+    
+    function setupAutoRefresh() {
+        clearAutoRefresh();
+        autoRefreshInterval = setInterval(loadTasks, 5000); // 5秒刷新一次
+    }
+    
+    function clearAutoRefresh() {
+        if (autoRefreshInterval) {
+            clearInterval(autoRefreshInterval);
+            autoRefreshInterval = null;
+        }
+    }
+    
+    function loadTasks() {
+        const status = $('#status-filter').val();
+        let url = `/api/tasks?page=${currentPage}&per_page=${perPage}`;
+        if (status) {
+            url += `&status=${status}`;
+        }
+        
+        fetch(url)
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    tasksData = data.data.tasks;
+                    renderTasks();
+                    updateStats(data.data.stats);
+                    renderPagination(data.data.total, data.data.pages);
+                } else {
+                    showNotification('加载任务失败: ' + (data.error || '未知错误'), 'danger');
+                }
+            })
+            .catch(error => {
+                console.error('加载任务失败:', error);
+                showNotification('加载任务失败: ' + error.message, 'danger');
+            });
+    }
+    
+    function loadConfigs() {
+        fetch('/api/configs/active')
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    const select = $('#task-config');
+                    select.empty();
+                    select.append('<option value="">请选择配置...</option>');
+                    
+                    data.data.configs.forEach(config => {
+                        select.append(new Option(config.config_name, config.id));
+                    });
+                }
+            })
+            .catch(error => {
+                console.error('加载配置失败:', error);
+            });
+    }
+    
+    function renderTasks() {
+        const container = $('#tasks-container');
+        container.empty();
+        
+        if (tasksData.length === 0) {
+            container.html(`
+                <div class="text-center py-5">
+                    <i class="bi bi-inbox text-muted" style="font-size: 3rem;"></i>
+                    <h5 class="mt-3 text-muted">暂无任务</h5>
+                    <p class="text-muted">点击"新建任务"按钮开始爬取</p>
+                </div>
+            `);
+            return;
+        }
+        
+        tasksData.forEach(task => {
+            const card = createTaskCard(task);
+            container.append(card);
+        });
+    }
+    
+    function createTaskCard(task) {
+        const statusClass = `status-${task.status}`;
+        const progress = Math.round(task.progress * 100);
+        
+        // 状态徽章
+        let statusBadge = '';
+        switch (task.status) {
+            case 'running':
+                statusBadge = '<span class="badge bg-success">运行中</span>';
+                break;
+            case 'pending':
+                statusBadge = '<span class="badge bg-warning">等待中</span>';
+                break;
+            case 'completed':
+                statusBadge = '<span class="badge bg-info">已完成</span>';
+                break;
+            case 'failed':
+                statusBadge = '<span class="badge bg-danger">已失败</span>';
+                break;
+            case 'stopped':
+                statusBadge = '<span class="badge bg-secondary">已停止</span>';
+                break;
+            default:
+                statusBadge = `<span class="badge bg-dark">${task.status}</span>`;
+        }
+        
+        // 时间格式化
+        const startTime = task.start_time ? 
+            new Date(task.start_time).toLocaleString('zh-CN') : '未开始';
+        const endTime = task.end_time ? 
+            new Date(task.end_time).toLocaleString('zh-CN') : '未结束';
+        
+        // 进度条颜色
+        let progressColor = 'bg-primary';
+        if (task.status === 'running') {
+            progressColor = 'bg-success';
+        } else if (task.status === 'failed') {
+            progressColor = 'bg-danger';
+        } else if (task.status === 'completed') {
+            progressColor = 'bg-info';
+        }
+        
+        // 操作按钮
+        let actionButtons = '';
+        if (task.status === 'running') {
+            actionButtons = `
+                <button class="btn btn-sm btn-warning me-1" onclick="pauseTask('${task.id}')" title="暂停">
+                    <i class="bi bi-pause"></i>
+                </button>
+                <button class="btn btn-sm btn-danger" onclick="stopTask('${task.id}')" title="停止">
+                    <i class="bi bi-stop"></i>
+                </button>
+            `;
+        } else if (task.status === 'paused') {
+            actionButtons = `
+                <button class="btn btn-sm btn-success me-1" onclick="resumeTask('${task.id}')" title="继续">
+                    <i class="bi bi-play"></i>
+                </button>
+                <button class="btn btn-sm btn-danger" onclick="stopTask('${task.id}')" title="停止">
+                    <i class="bi bi-stop"></i>
+                </button>
+            `;
+        } else if (task.status === 'pending') {
+            actionButtons = `
+                <button class="btn btn-sm btn-success me-1" onclick="startTask('${task.id}')" title="开始">
+                    <i class="bi bi-play"></i>
+                </button>
+                <button class="btn btn-sm btn-danger" onclick="cancelTask('${task.id}')" title="取消">
+                    <i class="bi bi-x-circle"></i>
+                </button>
+            `;
+        }
+        
+        // 任务名称，防止未定义
+        const taskName = task.task_name || task.config_name || '未命名任务';
+        
+        return `
+            <div class="card task-card ${statusClass}" id="task-${task.id}">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div class="flex-grow-1">
+                            <div class="d-flex align-items-center mb-2">
+                                <h6 class="card-title mb-0 me-2">${taskName}</h6>
+                                ${statusBadge}
+                                <span class="badge config-badge ms-2">${task.config_name || '默认配置'}</span>
+                            </div>
+                            
+                            <div class="row mb-3">
+                                <div class="col-md-4">
+                                    <small class="text-muted">开始时间:</small>
+                                    <div>${startTime}</div>
+                                </div>
+                                <div class="col-md-4">
+                                    <small class="text-muted">结束时间:</small>
+                                    <div>${endTime}</div>
+                                </div>
+                                <div class="col-md-4">
+                                    <small class="text-muted">持续时间:</small>
+                                    <div>${calculateDuration(task.start_time, task.end_time)}</div>
+                                </div>
+                            </div>
+                            
+                            <div class="row mb-3">
+                                <div class="col-md-3">
+                                    <span class="badge stats-badge bg-dark">
+                                        <i class="bi bi-file-text me-1"></i>${task.pages_crawled || 0} 页面
+                                    </span>
+                                </div>
+                                <div class="col-md-3">
+                                    <span class="badge stats-badge bg-dark">
+                                        <i class="bi bi-globe me-1"></i>${task.domains_crawled || 0} 域名
+                                    </span>
+                                </div>
+                                <div class="col-md-3">
+                                    <span class="badge stats-badge bg-dark">
+                                        <i class="bi bi-x-circle me-1"></i>${task.pages_failed || 0} 失败
+                                    </span>
+                                </div>
+                                <div class="col-md-3">
+                                    <span class="badge stats-badge bg-dark">
+                                        <i class="bi bi-lightning me-1"></i>${task.avg_response_time ? task.avg_response_time.toFixed(2) + 's' : '-'}
+                                    </span>
+                                </div>
+                            </div>
+                            
+                            ${task.status === 'running' || task.status === 'completed' ? `
+                                <div class="mb-2">
+                                    <div class="d-flex justify-content-between mb-1">
+                                        <small>进度</small>
+                                        <small>${progress}%</small>
+                                    </div>
+                                    <div class="task-progress">
+                                        <div class="progress-bar ${progressColor}" 
+                                             style="width: ${progress}%"></div>
+                                    </div>
+                                </div>
+                            ` : ''}
+                            
+                            ${task.error_message ? `
+                                <div class="alert alert-danger py-2 mt-2 mb-0">
+                                    <small><i class="bi bi-exclamation-triangle me-1"></i>${task.error_message}</small>
+                                </div>
+                            ` : ''}
+                        </div>
+                        
+                        <div class="ms-3 task-actions">
+                            <div class="d-flex flex-column">
+                                ${actionButtons}
+                                <button class="btn btn-sm btn-outline-info mt-1" onclick="viewTaskDetail('${task.id}')" title="详情">
+                                    <i class="bi bi-info-circle"></i>
+                                </button>
+                                <button class="btn btn-sm btn-outline-secondary mt-1" onclick="viewTaskLogs('${task.id}')" title="日志">
+                                    <i class="bi bi-terminal"></i>
+                                </button>
+                                <button class="btn btn-sm btn-outline-danger mt-1" onclick="deleteTask('${task.id}')" title="删除">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+    
+    function calculateDuration(start, end) {
+        if (!start) return '-';
+        
+        const startTime = new Date(start);
+        const endTime = end ? new Date(end) : new Date();
+        const duration = endTime - startTime;
+        
+        if (duration < 1000) return '< 1秒';
+        
+        const seconds = Math.floor(duration / 1000);
+        const minutes = Math.floor(seconds / 60);
+        const hours = Math.floor(minutes / 60);
+        
+        if (hours > 0) {
+            return `${hours}小时 ${minutes % 60}分钟`;
+        } else if (minutes > 0) {
+            return `${minutes}分钟 ${seconds % 60}秒`;
+        } else {
+            return `${seconds}秒`;
+        }
+    }
+    
+    function updateStats(stats) {
+        $('#running-count').text(stats.running || 0);
+        $('#pending-count').text(stats.pending || 0);
+        $('#completed-count').text(stats.completed || 0);
+        $('#failed-count').text(stats.failed || 0);
+        $('#total-count').text(stats.total || 0);
+        $('#total-pages').text(stats.total_pages || 0);
+    }
+    
+    function renderPagination(total, totalPages) {
+        const pagination = $('#tasks-pagination ul');
+        pagination.empty();
+        
+        if (totalPages <= 1) return;
+        
+        // 上一页
+        const prevLi = `
+            <li class="page-item ${currentPage === 1 ? 'disabled' : ''}">
+                <a class="page-link" href="#" onclick="changePage(${currentPage - 1}); return false;">
+                    <i class="bi bi-chevron-left"></i>
+                </a>
+            </li>
+        `;
+        pagination.append(prevLi);
+        
+        // 页码
+        for (let i = 1; i <= totalPages; i++) {
+            if (i === 1 || i === totalPages || (i >= currentPage - 2 && i <= currentPage + 2)) {
+                const li = `
+                    <li class="page-item ${i === currentPage ? 'active' : ''}">
+                        <a class="page-link" href="#" onclick="changePage(${i}); return false;">${i}</a>
+                    </li>
+                `;
+                pagination.append(li);
+            } else if (i === currentPage - 3 || i === currentPage + 3) {
+                const li = `
+                    <li class="page-item disabled">
+                        <span class="page-link">...</span>
+                    </li>
+                `;
+                pagination.append(li);
+            }
+        }
+        
+        // 下一页
+        const nextLi = `
+            <li class="page-item ${currentPage === totalPages ? 'disabled' : ''}">
+                <a class="page-link" href="#" onclick="changePage(${currentPage + 1}); return false;">
+                    <i class="bi bi-chevron-right"></i>
+                </a>
+            </li>
+        `;
+        pagination.append(nextLi);
+    }
+    
+    function changePage(page) {
+        currentPage = page;
+        loadTasks();
+        window.scrollTo(0, 0);
+    }
+    
+    function updateTaskStatus(data) {
+        // 查找并更新对应的任务卡片
+        const index = tasksData.findIndex(task => task.id === data.id);
+        if (index !== -1) {
+            tasksData[index] = { ...tasksData[index], ...data };
+            
+            // 重新渲染卡片
+            const container = $('#tasks-container');
+            const cards = container.children('.card');
+            if (cards.length > index) {
+                $(cards[index]).replaceWith(createTaskCard(tasksData[index]));
+            }
+            
+            // 更新统计
+            loadTasks();
+        }
+    }
+    
+    function refreshTasks() {
+        showNotification('正在刷新任务列表...', 'info');
+        loadTasks();
+    }
+    
+    function createTask() {
+        const taskData = {
+            task_name: $('#task-name').val(),
+            config_id: $('#task-config').val(),
+            priority: $('#task-priority').val(),
+            concurrent_workers: $('#task-workers').val(),
+            description: $('#task-description').val(),
+            immediate_start: $('#task-immediate').is(':checked')
+        };
+        
+        const customSeeds = $('#task-seeds').val().trim();
+        if (customSeeds) {
+            taskData.custom_seeds = customSeeds.split('\n').map(s => s.trim()).filter(s => s);
+        }
+        
+        // 验证
+        if (!taskData.task_name) {
+            showNotification('请输入任务名称', 'warning');
+            return;
+        }
+        
+        if (!taskData.config_id) {
+            showNotification('请选择配置模板', 'warning');
+            return;
+        }
+        
+        fetch('/api/tasks', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(taskData)
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showNotification('任务创建成功', 'success');
+                $('#newTaskModal').modal('hide');
+                $('#new-task-form')[0].reset();
+                loadTasks();
+            } else {
+                showNotification('创建失败: ' + (data.error || '未知错误'), 'danger');
+            }
+        })
+        .catch(error => {
+            console.error('创建失败:', error);
+            showNotification('创建失败: ' + error.message, 'danger');
+        });
+    }
+    
+    function viewTaskDetail(taskId) {
+        fetch(`/api/tasks/${taskId}`)
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    const task = data.data;
+                    
+                    // 获取状态徽章
+                    function getStatusBadge(status) {
+                        switch (status) {
+                            case 'running': return '<span class="badge bg-success">运行中</span>';
+                            case 'pending': return '<span class="badge bg-warning">等待中</span>';
+                            case 'completed': return '<span class="badge bg-info">已完成</span>';
+                            case 'failed': return '<span class="badge bg-danger">已失败</span>';
+                            case 'stopped': return '<span class="badge bg-secondary">已停止</span>';
+                            default: return `<span class="badge bg-dark">${status}</span>`;
+                        }
+                    }
+                    
+                    // 获取优先级徽章
+                    function getPriorityBadge(priority) {
+                        switch (priority) {
+                            case 'urgent': return '<span class="badge bg-danger">紧急</span>';
+                            case 'high': return '<span class="badge bg-warning">高</span>';
+                            case 'normal': return '<span class="badge bg-info">普通</span>';
+                            case 'low': return '<span class="badge bg-secondary">低</span>';
+                            default: return `<span class="badge bg-dark">${priority}</span>`;
+                        }
+                    }
+                    
+                    const content = `
+                        <div class="row">
+                            <div class="col-md-6">
+                                <h6 class="fw-bold">基本信息</h6>
+                                <table class="table table-sm">
+                                    <tr>
+                                        <th style="width: 120px;">任务ID:</th>
+                                        <td>${task.id}</td>
+                                    </tr>
+                                    <tr>
+                                        <th>任务名称:</th>
+                                        <td>${task.task_name || '未命名'}</td>
+                                    </tr>
+                                    <tr>
+                                        <th>配置:</th>
+                                        <td>${task.config_name || '默认配置'}</td>
+                                    </tr>
+                                    <tr>
+                                        <th>状态:</th>
+                                        <td>
+                                            ${getStatusBadge(task.status)}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <th>优先级:</th>
+                                        <td>${getPriorityBadge(task.priority || 'normal')}</td>
+                                    </tr>
+                                </table>
+                            </div>
+                            <div class="col-md-6">
+                                <h6 class="fw-bold">时间信息</h6>
+                                <table class="table table-sm">
+                                    <tr>
+                                        <th style="width: 120px;">创建时间:</th>
+                                        <td>${new Date(task.created_at).toLocaleString('zh-CN')}</td>
+                                    </tr>
+                                    <tr>
+                                        <th>开始时间:</th>
+                                        <td>${task.start_time ? new Date(task.start_time).toLocaleString('zh-CN') : '-'}</td>
+                                    </tr>
+                                    <tr>
+                                        <th>结束时间:</th>
+                                        <td>${task.end_time ? new Date(task.end_time).toLocaleString('zh-CN') : '-'}</td>
+                                    </tr>
+                                    <tr>
+                                        <th>持续时间:</th>
+                                        <td>${calculateDuration(task.start_time, task.end_time)}</td>
+                                    </tr>
+                                </table>
+                            </div>
+                        </div>
+                        
+                        <div class="row mt-3">
+                            <div class="col-md-6">
+                                <h6 class="fw-bold">性能统计</h6>
+                                <table class="table table-sm">
+                                    <tr>
+                                        <th style="width: 120px;">爬取页面:</th>
+                                        <td>${task.pages_crawled || 0}</td>
+                                    </tr>
+                                    <tr>
+                                        <th>发现域名:</th>
+                                        <td>${task.domains_crawled || 0}</td>
+                                    </tr>
+                                    <tr>
+                                        <th>失败页面:</th>
+                                        <td>${task.pages_failed || 0}</td>
+                                    </tr>
+                                    <tr>
+                                        <th>平均响应:</th>
+                                        <td>${task.avg_response_time ? task.avg_response_time.toFixed(2) + '秒' : '-'}</td>
+                                    </tr>
+                                </table>
+                            </div>
+                            <div class="col-md-6">
+                                <h6 class="fw-bold">进度信息</h6>
+                                <table class="table table-sm">
+                                    <tr>
+                                        <th style="width: 120px;">进度:</th>
+                                        <td>${Math.round(task.progress * 100)}%</td>
+                                    </tr>
+                                    <tr>
+                                        <th>并发数:</th>
+                                        <td>${task.concurrent_workers || 3}</td>
+                                    </tr>
+                                    <tr>
+                                        <th>日志文件:</th>
+                                        <td>
+                                            ${task.log_file_path ? 
+                                                `<a href="/api/tasks/${task.id}/logs/download" target="_blank">下载</a>` : 
+                                                '无'}
+                                        </td>
+                                    </tr>
+                                </table>
+                            </div>
+                        </div>
+                        
+                        ${task.error_message ? `
+                            <div class="alert alert-danger mt-3">
+                                <h6 class="fw-bold">错误信息</h6>
+                                <p class="mb-0">${task.error_message}</p>
+                            </div>
+                        ` : ''}
+                        
+                        ${task.description ? `
+                            <div class="alert alert-info mt-3">
+                                <h6 class="fw-bold">任务说明</h6>
+                                <p class="mb-0">${task.description}</p>
+                            </div>
+                        ` : ''}
+                    `;
+                    
+                    $('#task-detail-content').html(content);
+                    $('#taskDetailModal').modal('show');
+                } else {
+                    showNotification('获取任务详情失败: ' + (data.error || '未知错误'), 'danger');
+                }
+            })
+            .catch(error => {
+                console.error('获取任务详情失败:', error);
+                showNotification('获取任务详情失败: ' + error.message, 'danger');
+            });
+    }
+    
+    function viewTaskLogs(taskId) {
+        currentTaskId = taskId;
+        logStreamPaused = false;
+        $('#live-task-logs').empty();
+        $('#taskLogModal').modal('show');
+        
+        // 加载历史日志
+        fetch(`/api/tasks/${taskId}/logs`)
+            .then(response => response.json())
+            .then(data => {
+                if (data.success && data.data.logs) {
+                    data.data.logs.forEach(log => {
+                        appendLog(log);
+                    });
+                }
+            })
+            .catch(error => {
+                console.error('加载日志失败:', error);
+            });
+    }
+    
+    function appendLog(log) {
+        const container = $('#live-task-logs');
+        const time = new Date().toLocaleTimeString('zh-CN');
+        let logClass = 'log-message';
+        
+        if (log.includes('ERROR') || log.includes('错误')) {
+            logClass = 'log-error';
+        } else if (log.includes('WARNING') || log.includes('警告')) {
+            logClass = 'log-warning';
+        } else if (log.includes('INFO') || log.includes('信息')) {
+            logClass = 'log-info';
+        } else if (log.includes('SUCCESS') || log.includes('成功')) {
+            logClass = 'log-success';
+        }
+        
+        container.append(`
+            <div class="log-line">
+                <span class="log-time">[${time}]</span>
+                <span class="${logClass}"> ${log}</span>
+            </div>
+        `);
+        
+        // 自动滚动到底部
+        container.scrollTop(container[0].scrollHeight);
+    }
+    
+    function pauseLogStream() {
+        logStreamPaused = !logStreamPaused;
+        const btn = $('#pause-log-btn');
+        if (logStreamPaused) {
+            btn.html('<i class="bi bi-play"></i> 继续');
+            btn.removeClass('btn-outline-secondary').addClass('btn-outline-success');
+        } else {
+            btn.html('<i class="bi bi-pause"></i> 暂停');
+            btn.removeClass('btn-outline-success').addClass('btn-outline-secondary');
+        }
+    }
+    
+    function clearLogs() {
+        $('#live-task-logs').empty();
+    }
+    
+    function startTask(taskId) {
+        fetch(`/api/tasks/${taskId}/start`, {
+            method: 'POST'
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showNotification('任务已启动', 'success');
+                loadTasks();
+            } else {
+                showNotification('启动失败: ' + (data.error || '未知错误'), 'danger');
+            }
+        })
+        .catch(error => {
+            console.error('启动失败:', error);
+            showNotification('启动失败: ' + error.message, 'danger');
+        });
+    }
+    
+    function stopTask(taskId) {
+        if (!confirm('确定要停止此任务吗？')) return;
+        
+        fetch(`/api/tasks/${taskId}/stop`, {
+            method: 'POST'
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showNotification('任务已停止', 'success');
+                loadTasks();
+            } else {
+                showNotification('停止失败: ' + (data.error || '未知错误'), 'danger');
+            }
+        })
+        .catch(error => {
+            console.error('停止失败:', error);
+            showNotification('停止失败: ' + error.message, 'danger');
+        });
+    }
+    
+    function pauseTask(taskId) {
+        fetch(`/api/tasks/${taskId}/pause`, {
+            method: 'POST'
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showNotification('任务已暂停', 'success');
+                loadTasks();
+            } else {
+                showNotification('暂停失败: ' + (data.error || '未知错误'), 'danger');
+            }
+        })
+        .catch(error => {
+            console.error('暂停失败:', error);
+            showNotification('暂停失败: ' + error.message, 'danger');
+        });
+    }
+    
+    function resumeTask(taskId) {
+        fetch(`/api/tasks/${taskId}/resume`, {
+            method: 'POST'
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showNotification('任务已继续', 'success');
+                loadTasks();
+            } else {
+                showNotification('继续失败: ' + (data.error || '未知错误'), 'danger');
+            }
+        })
+        .catch(error => {
+            console.error('继续失败:', error);
+            showNotification('继续失败: ' + error.message, 'danger');
+        });
+    }
+    
+    function cancelTask(taskId) {
+        if (!confirm('确定要取消此任务吗？')) return;
+        
+        fetch(`/api/tasks/${taskId}/cancel`, {
+            method: 'POST'
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showNotification('任务已取消', 'success');
+                loadTasks();
+            } else {
+                showNotification('取消失败: ' + (data.error || '未知错误'), 'danger');
+            }
+        })
+        .catch(error => {
+            console.error('取消失败:', error);
+            showNotification('取消失败: ' + error.message, 'danger');
+        });
+    }
+    
+    function deleteTask(taskId) {
+        if (!confirm('确定要删除此任务吗？此操作不可恢复！')) return;
+        
+        fetch(`/api/tasks/${taskId}`, {
+            method: 'DELETE'
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showNotification('任务已删除', 'success');
+                loadTasks();
+            } else {
+                showNotification('删除失败: ' + (data.error || '未知错误'), 'danger');
+            }
+        })
+        .catch(error => {
+            console.error('删除失败:', error);
+            showNotification('删除失败: ' + error.message, 'danger');
+        });
+    }
+    
+    function showNotification(message, type = 'info') {
+        // 创建通知元素
+        const notification = $(`
+            <div class="toast align-items-center text-bg-${type} border-0 position-fixed top-0 end-0 m-3" role="alert">
+                <div class="d-flex">
+                    <div class="toast-body">
+                        ${message}
+                    </div>
+                    <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+                </div>
+            </div>
+        `);
+        
+        // 添加到页面
+        $('body').append(notification);
+        
+        // 初始化并显示
+        const toast = new bootstrap.Toast(notification[0], {
+            delay: 3000
+        });
+        toast.show();
+        
+        // 自动移除
+        notification.on('hidden.bs.toast', function() {
+            $(this).remove();
+        });
+    }
+</script>
+{% endblock %}
